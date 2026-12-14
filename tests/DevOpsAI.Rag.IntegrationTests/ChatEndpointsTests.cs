@@ -1,9 +1,9 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
-using System.Diagnostics.Metrics;
 using DevOpsAI.Rag.Api.Contracts;
 using DevOpsAI.Rag.Application.Chat;
 using DevOpsAI.Rag.Application.Configuration;
@@ -121,6 +121,9 @@ public sealed class ChatEndpointsTests
         Assert.Equal(HttpStatusCode.ServiceUnavailable, queryResponse.StatusCode);
         var errorBody = await queryResponse.Content.ReadAsStringAsync();
         Assert.DoesNotContain("sensitive provider detail", errorBody, StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            host.LoggerProvider.Messages,
+            message => message.Contains("sensitive provider detail", StringComparison.Ordinal));
         using var error = JsonDocument.Parse(errorBody);
         Assert.Equal("DEPENDENCY_UNAVAILABLE", error.RootElement.GetProperty("code").GetString());
         Assert.False(string.IsNullOrWhiteSpace(error.RootElement.GetProperty("traceId").GetString()));
@@ -256,14 +259,27 @@ public sealed class ChatEndpointsTests
         var logMessages = host.LoggerProvider.Messages;
         Assert.Contains(logMessages, message => message.Contains("RAG API request completed", StringComparison.Ordinal));
         Assert.Contains(logMessages, message => message.Contains("RAG chat completed", StringComparison.Ordinal));
+        Assert.Contains(
+            logMessages,
+            message => message.Contains("Endpoint: /api/chat", StringComparison.Ordinal));
         Assert.DoesNotContain(logMessages, message => message.Contains(sensitiveDocument, StringComparison.Ordinal));
         Assert.DoesNotContain(logMessages, message => message.Contains(sensitiveQuestion, StringComparison.Ordinal));
 
-        Assert.Contains("rag.api.requests", metrics.Measurements);
-        Assert.Contains("rag.api.request.duration", metrics.Measurements);
-        Assert.Contains("rag.chat.outcomes", metrics.Measurements);
-        Assert.Contains("rag.chat.answers_with_citations", metrics.Measurements);
-        Assert.Contains("rag.chat.insufficient_evidence", metrics.Measurements);
+        Assert.Contains(metrics.Measurements, measurement => measurement.Name == "rag.api.requests");
+        Assert.Contains(metrics.Measurements, measurement => measurement.Name == "rag.api.request.duration");
+        Assert.Contains(metrics.Measurements, measurement => measurement.Name == "rag.chat.outcomes");
+        Assert.Contains(metrics.Measurements, measurement => measurement.Name == "rag.chat.answers_with_citations");
+        Assert.Contains(metrics.Measurements, measurement => measurement.Name == "rag.chat.insufficient_evidence");
+        Assert.Contains(
+            metrics.Measurements,
+            measurement => measurement.Name == "rag.api.requests"
+                && measurement.Tags.Any(tag =>
+                    tag.Key == "endpoint"
+                    && string.Equals(tag.Value?.ToString(), "/api/chat", StringComparison.Ordinal)));
+        Assert.DoesNotContain(
+            metrics.Measurements.SelectMany(measurement => measurement.Tags),
+            tag => tag.Value?.ToString()?.Contains(sensitiveDocument, StringComparison.Ordinal) == true
+                || tag.Value?.ToString()?.Contains(sensitiveQuestion, StringComparison.Ordinal) == true);
     }
 
     [Fact]
@@ -445,10 +461,10 @@ public sealed class ChatEndpointsTests
 
     private sealed class RagMetricsListener : IDisposable
     {
-        private readonly ConcurrentQueue<string> _measurements = new();
+        private readonly ConcurrentQueue<MetricMeasurement> _measurements = new();
         private readonly MeterListener _listener = new();
 
-        public IReadOnlyCollection<string> Measurements => _measurements.ToArray();
+        public IReadOnlyCollection<MetricMeasurement> Measurements => _measurements.ToArray();
 
         public void Start()
         {
@@ -460,10 +476,20 @@ public sealed class ChatEndpointsTests
                 }
             };
             _listener.SetMeasurementEventCallback<long>(
-                (instrument, _, _, _) => _measurements.Enqueue(instrument.Name));
+                (instrument, _, tags, _) => _measurements.Enqueue(
+                    new MetricMeasurement(instrument.Name, CopyTags(tags))));
             _listener.SetMeasurementEventCallback<double>(
-                (instrument, _, _, _) => _measurements.Enqueue(instrument.Name));
+                (instrument, _, tags, _) => _measurements.Enqueue(
+                    new MetricMeasurement(instrument.Name, CopyTags(tags))));
             _listener.Start();
+        }
+
+        private static KeyValuePair<string, object?>[] CopyTags(
+            ReadOnlySpan<KeyValuePair<string, object?>> tags)
+        {
+            var copy = new KeyValuePair<string, object?>[tags.Length];
+            tags.CopyTo(copy);
+            return copy;
         }
 
         public void Dispose()
@@ -471,6 +497,10 @@ public sealed class ChatEndpointsTests
             _listener.Dispose();
         }
     }
+
+    private sealed record MetricMeasurement(
+        string Name,
+        KeyValuePair<string, object?>[] Tags);
 
     private sealed class CapturingLoggerProvider : ILoggerProvider
     {
