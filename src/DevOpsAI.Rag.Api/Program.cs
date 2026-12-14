@@ -19,6 +19,8 @@ builder.Services.Configure<OllamaChatOptions>(
     builder.Configuration.GetSection(OllamaChatOptions.SectionName));
 builder.Services.Configure<RunbookRetrievalOptions>(
     builder.Configuration.GetSection(RunbookRetrievalOptions.SectionName));
+builder.Services.Configure<RunbookChatOptions>(
+    builder.Configuration.GetSection(RunbookChatOptions.SectionName));
 var databaseConnectionString = builder.Configuration.GetConnectionString("RagDatabase")
     ?? throw new InvalidOperationException("The RagDatabase connection string is required.");
 builder.Services.AddRagInfrastructure(databaseConnectionString);

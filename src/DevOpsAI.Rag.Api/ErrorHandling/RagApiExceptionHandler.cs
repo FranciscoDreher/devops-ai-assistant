@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using System.Text.Json;
 using DevOpsAI.Rag.Api.Contracts;
 using Microsoft.AspNetCore.Diagnostics;
 
@@ -29,6 +30,18 @@ public sealed class RagApiExceptionHandler(ILogger<RagApiExceptionHandler> logge
 
         var (statusCode, code, message) = exception switch
         {
+            JsonException => (
+                StatusCodes.Status400BadRequest,
+                "INVALID_REQUEST",
+                "The request body is invalid."),
+            BadHttpRequestException badRequest => (
+                badRequest.StatusCode,
+                badRequest.StatusCode == StatusCodes.Status413RequestEntityTooLarge
+                    ? "REQUEST_TOO_LARGE"
+                    : "INVALID_REQUEST",
+                badRequest.StatusCode == StatusCodes.Status413RequestEntityTooLarge
+                    ? "The request body exceeds the configured size limit."
+                    : "The request body is invalid."),
             HttpRequestException => (
                 StatusCodes.Status503ServiceUnavailable,
                 "DEPENDENCY_UNAVAILABLE",

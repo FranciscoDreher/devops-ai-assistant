@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using DevOpsAI.Rag.Api.Contracts;
 using DevOpsAI.Rag.Application.Chat;
+using DevOpsAI.Rag.Application.Configuration;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.Extensions.Options;
 
 namespace DevOpsAI.Rag.Api.Endpoints;
 
@@ -31,6 +33,7 @@ public static class ChatEndpoints
         HttpContext context,
         ChatQueryRequest? request,
         AskRunbookQuestion askQuestion,
+        IOptions<RunbookChatOptions> chatOptions,
         CancellationToken cancellationToken)
     {
         if (request is null || string.IsNullOrWhiteSpace(request.Question))
@@ -39,6 +42,15 @@ public static class ChatEndpoints
                 context,
                 "INVALID_REQUEST",
                 "A non-empty question is required.",
+                StatusCodes.Status400BadRequest);
+        }
+
+        if (request.Question.Length > chatOptions.Value.MaxQuestionCharacters)
+        {
+            return Error(
+                context,
+                "INVALID_REQUEST",
+                $"The question exceeds the maximum length of {chatOptions.Value.MaxQuestionCharacters} characters.",
                 StatusCodes.Status400BadRequest);
         }
 

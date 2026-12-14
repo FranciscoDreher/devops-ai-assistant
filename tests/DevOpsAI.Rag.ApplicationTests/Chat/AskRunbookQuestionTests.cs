@@ -1,7 +1,9 @@
 using DevOpsAI.Rag.Application.Chat;
+using DevOpsAI.Rag.Application.Configuration;
 using DevOpsAI.Rag.Application.Ports;
 using DevOpsAI.Rag.Domain.Chat;
 using DevOpsAI.Rag.Domain.Documents;
+using Microsoft.Extensions.Options;
 using NSubstitute;
 
 namespace DevOpsAI.Rag.ApplicationTests.Chat;
@@ -42,7 +44,8 @@ public sealed class AskRunbookQuestionTests
         var useCase = new AskRunbookQuestion(
             embeddingGenerator,
             knowledgeIndex,
-            new GenerateRunbookAnswer(promptProvider, answerGenerator));
+            new GenerateRunbookAnswer(promptProvider, answerGenerator),
+            Options.Create(new RunbookChatOptions()));
 
         var result = await useCase.ExecuteAsync(question, CancellationToken.None);
 
@@ -79,7 +82,8 @@ public sealed class AskRunbookQuestionTests
         var useCase = new AskRunbookQuestion(
             embeddingGenerator,
             knowledgeIndex,
-            new GenerateRunbookAnswer(promptProvider, answerGenerator));
+            new GenerateRunbookAnswer(promptProvider, answerGenerator),
+            Options.Create(new RunbookChatOptions()));
 
         var result = await useCase.ExecuteAsync(question, CancellationToken.None);
 
@@ -101,10 +105,36 @@ public sealed class AskRunbookQuestionTests
         var useCase = new AskRunbookQuestion(
             embeddingGenerator,
             knowledgeIndex,
-            new GenerateRunbookAnswer(promptProvider, answerGenerator));
+            new GenerateRunbookAnswer(promptProvider, answerGenerator),
+            Options.Create(new RunbookChatOptions()));
 
         await Assert.ThrowsAsync<ArgumentException>(
             () => useCase.ExecuteAsync(" ", CancellationToken.None));
+
+        await embeddingGenerator.DidNotReceive()
+            .GenerateEmbeddingAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await knowledgeIndex.DidNotReceive()
+            .SearchAsync(
+                Arg.Any<string>(),
+                Arg.Any<ReadOnlyMemory<float>>(),
+                Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ExecuteAsyncWhenQuestionExceedsConfiguredLimitRejectsBeforeCallingDependencies()
+    {
+        var embeddingGenerator = Substitute.For<ITextEmbeddingGenerator>();
+        var knowledgeIndex = Substitute.For<IRunbookKnowledgeIndex>();
+        var promptProvider = Substitute.For<IRunbookPromptProvider>();
+        var answerGenerator = Substitute.For<IRunbookAnswerGenerator>();
+        var useCase = new AskRunbookQuestion(
+            embeddingGenerator,
+            knowledgeIndex,
+            new GenerateRunbookAnswer(promptProvider, answerGenerator),
+            Options.Create(new RunbookChatOptions { MaxQuestionCharacters = 10 }));
+
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => useCase.ExecuteAsync("12345678901", CancellationToken.None));
 
         await embeddingGenerator.DidNotReceive()
             .GenerateEmbeddingAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());

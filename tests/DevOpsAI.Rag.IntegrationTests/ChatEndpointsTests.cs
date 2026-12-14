@@ -87,6 +87,35 @@ public sealed class ChatEndpointsTests
     }
 
     [Fact]
+    public async Task PostChatWhenQuestionExceedsConfiguredLimitReturnsSafeValidationError()
+    {
+        using var host = new ApiTestHost();
+
+        using var queryResponse = await PostQuestionAsync(host.Client, new string('x', 101));
+
+        Assert.Equal(HttpStatusCode.BadRequest, queryResponse.StatusCode);
+        using var error = await ReadJsonAsync(queryResponse);
+        Assert.Equal("INVALID_REQUEST", error.RootElement.GetProperty("code").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(error.RootElement.GetProperty("traceId").GetString()));
+        Assert.Equal(0, host.AnswerGenerator.GenerateCount);
+    }
+
+    [Fact]
+    public async Task PostChatWhenJsonIsMalformedReturnsSafeValidationError()
+    {
+        using var host = new ApiTestHost();
+        using var content = new StringContent("{bad", Encoding.UTF8, "application/json");
+
+        using var queryResponse = await host.Client.PostAsync("/api/chat", content);
+
+        Assert.Equal(HttpStatusCode.BadRequest, queryResponse.StatusCode);
+        using var error = await ReadJsonAsync(queryResponse);
+        Assert.Equal("INVALID_REQUEST", error.RootElement.GetProperty("code").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(error.RootElement.GetProperty("traceId").GetString()));
+        Assert.Equal(0, host.AnswerGenerator.GenerateCount);
+    }
+
+    [Fact]
     public async Task OpenApiDocumentDescribesChatQueryRoute()
     {
         using var host = new ApiTestHost();
@@ -187,6 +216,9 @@ public sealed class ChatEndpointsTests
                     services.RemoveAll<IOptions<RunbookDocumentOptions>>();
                     services.AddSingleton<IOptions<RunbookDocumentOptions>>(
                         Options.Create(new RunbookDocumentOptions { MaxDocumentSizeBytes = 128 }));
+                    services.RemoveAll<IOptions<RunbookChatOptions>>();
+                    services.AddSingleton<IOptions<RunbookChatOptions>>(
+                        Options.Create(new RunbookChatOptions { MaxQuestionCharacters = 100 }));
                     services.RemoveAll<ITextEmbeddingGenerator>();
                     services.AddSingleton<ITextEmbeddingGenerator, TestTextEmbeddingGenerator>();
                     services.RemoveAll<IRunbookAnswerGenerator>();
