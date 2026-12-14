@@ -48,3 +48,65 @@ The project requires offline measurements against a controlled corpus and valida
 - The project has automated tests covering the MVP's core functionality.
 - Answers, citations, and retrieval can be evaluated without a production environment.
 - The solution provides a solid verification and observability foundation for future Project 2 evolution.
+
+## Tasks / Subtasks
+
+- [x] Add offline lifecycle coverage for ingestion, query, replacement, deletion, and process restart.
+- [x] Extend the controlled evaluation to report retrieval Recall@k/MRR and citation validity.
+- [x] Add safe API request/chat logs and built-in metrics for latency and outcomes.
+- [x] Add offline tests distinguishing insufficient evidence from technical failures and verifying sensitive payloads are omitted.
+- [x] Run build, full tests, formatter, and architecture validation.
+
+## Dev Agent Record
+
+### Implementation Plan
+
+Reuse the existing TestHost, synthetic corpus, SQLite fixtures, and deterministic fakes. Add only the API observability required by P2-10, extend the existing evaluation fixture to validate citations, and add focused offline lifecycle/error/logging tests.
+
+### Decisions
+
+- Use `System.Diagnostics.Metrics` and structured `ILogger` events so P2-10 adds no package dependency.
+- Record only endpoint templates, HTTP outcomes, durations, chat status, citation count, and trace IDs.
+- Keep insufficient evidence as a successful HTTP chat outcome and expose technical failures through the existing safe error contract.
+
+### Completion Notes
+
+Implemented P2-10 validation and observability:
+- Added safe request/chat structured logs and built-in `System.Diagnostics.Metrics` instruments.
+- Added offline lifecycle coverage for ingestion, query, replacement, deletion, and host restart.
+- Added technical-failure and safe-log/metric tests using deterministic fakes.
+- Extended the synthetic retrieval evaluation to report Recall@k, MRR, and citation validity.
+- Documented the safe observability contract.
+
+Validation:
+- `dotnet build devops-ai-assistant.sln --no-restore`: passed with 0 warnings and 0 errors.
+- `dotnet test devops-ai-assistant.sln --no-build --no-restore`: passed, 199 tests.
+- Targeted `dotnet format ... whitespace --verify-no-changes --include ...`: passed for every changed C# file.
+- Full `dotnet format devops-ai-assistant.sln --verify-no-changes --no-restore`: blocked by pre-existing end-of-line violations in unrelated files; P2-10 changed files pass targeted formatting.
+- `git diff --check`: passed.
+- `RagProjectBoundaryTests` passed as part of the full suite.
+
+### Debug Log
+
+- The initial observability test failed because the API had no safe request/chat completion events or metrics.
+
+## File List
+
+- `_bmad-output/planning-artifacts/project-2/P2-10-validation-observability.md`
+- `docs/api/project-2-openapi.md`
+- `src/DevOpsAI.Rag.Api/DependencyInjection.cs`
+- `src/DevOpsAI.Rag.Api/Endpoints/ChatEndpoints.cs`
+- `src/DevOpsAI.Rag.Api/Observability/RagApiObservability.cs`
+- `src/DevOpsAI.Rag.Api/Observability/RagRequestObservabilityMiddleware.cs`
+- `src/DevOpsAI.Rag.Api/Program.cs`
+- `tests/DevOpsAI.Rag.IntegrationTests/ChatEndpointsTests.cs`
+- `tests/DevOpsAI.Rag.IntegrationTests/Persistence/SqliteRunbookKnowledgeIndexTests.cs`
+
+## Change Log
+
+- 2026-12-14: Started P2-10 implementation and added the BMAD task sequence.
+- 2026-12-14: Implemented P2-10 validation, evaluation, and safe observability.
+
+## Status
+
+review

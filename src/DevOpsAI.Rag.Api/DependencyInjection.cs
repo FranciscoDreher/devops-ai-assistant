@@ -1,4 +1,5 @@
 using DevOpsAI.Rag.Api.ErrorHandling;
+using DevOpsAI.Rag.Api.Observability;
 using DevOpsAI.Rag.Application.Chat;
 using DevOpsAI.Rag.Application.Documents;
 
@@ -6,6 +7,15 @@ namespace DevOpsAI.Rag.Api;
 
 public static class DependencyInjection
 {
+    public static IServiceCollection AddRagApiObservability(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.AddSingleton<RagApiObservability>();
+
+        return services;
+    }
+
     public static IServiceCollection AddRagDocumentApi(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);

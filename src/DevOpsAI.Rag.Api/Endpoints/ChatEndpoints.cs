@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using DevOpsAI.Rag.Api.Contracts;
+using DevOpsAI.Rag.Api.Observability;
 using DevOpsAI.Rag.Application.Chat;
 using DevOpsAI.Rag.Application.Configuration;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -34,8 +35,10 @@ public static class ChatEndpoints
         ChatQueryRequest? request,
         AskRunbookQuestion askQuestion,
         IOptions<RunbookChatOptions> chatOptions,
+        RagApiObservability observability,
         CancellationToken cancellationToken)
     {
+        var startedTimestamp = Stopwatch.GetTimestamp();
         if (request is null || string.IsNullOrWhiteSpace(request.Question))
         {
             return Error(
@@ -72,6 +75,12 @@ public static class ChatEndpoints
                 citation.StartLine,
                 citation.EndLine))
             .ToArray();
+        var traceId = GetTraceId(context);
+        observability.RecordChatOutcome(
+            status,
+            citations.Length,
+            Stopwatch.GetElapsedTime(startedTimestamp).TotalMilliseconds,
+            traceId);
 
         return TypedResults.Json(
             new ChatQueryResponse(
@@ -79,7 +88,7 @@ public static class ChatEndpoints
                 evidenceAssessment,
                 result.Answer,
                 citations,
-                GetTraceId(context)),
+                traceId),
             statusCode: StatusCodes.Status200OK);
     }
 

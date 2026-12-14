@@ -306,9 +306,14 @@ public sealed class SqliteRunbookKnowledgeIndexTests
 
         double reciprocalRankTotal = 0;
         var relevantHitCount = 0;
+        var validCitationCount = 0;
+        var citationCount = 0;
         await using (var context = database.CreateContext())
         {
             var index = CreateIndex(context, threshold: 0.9, topK: 3);
+            var answerGenerator = new GenerateRunbookAnswer(
+                new EvaluationPromptProvider(),
+                new EvaluationAnswerGenerator());
             foreach (var evaluationCase in evaluationCases)
             {
                 var result = await index.SearchAsync(
@@ -327,14 +332,28 @@ public sealed class SqliteRunbookKnowledgeIndexTests
                     $"No relevant chunk was retrieved for the evaluation question '{evaluationCase.Question}'.");
                 relevantHitCount++;
                 reciprocalRankTotal += 1d / rank;
+
+                var answer = await answerGenerator.ExecuteAsync(
+                    evaluationCase.Question,
+                    result,
+                    CancellationToken.None);
+                citationCount += answer.Citations.Length;
+                validCitationCount += answer.Citations.Count(
+                    citation => result.Candidates.Any(
+                        candidate => string.Equals(
+                            candidate.Chunk.Id,
+                            citation.ChunkId,
+                            StringComparison.Ordinal)));
             }
         }
 
         var recallAtK = relevantHitCount / (double)evaluationCases.Length;
         var meanReciprocalRank = reciprocalRankTotal / evaluationCases.Length;
+        var citationValidity = validCitationCount / (double)citationCount;
 
         Assert.Equal(1d, recallAtK, 6);
         Assert.Equal(1d, meanReciprocalRank, 6);
+        Assert.Equal(1d, citationValidity, 6);
     }
 
     private static SqliteRunbookKnowledgeIndex CreateIndex(
@@ -407,6 +426,32 @@ public sealed class SqliteRunbookKnowledgeIndexTests
         string Question,
         float[] QueryEmbedding,
         string[] RelevantChunkIds);
+
+    private sealed class EvaluationPromptProvider : IRunbookPromptProvider
+    {
+        public Task<RunbookPromptInstructions> GetPromptAsync(
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(new RunbookPromptInstructions(
+                "Synthetic evaluation system prompt.",
+                "Synthetic evaluation answer format."));
+        }
+    }
+
+    private sealed class EvaluationAnswerGenerator : IRunbookAnswerGenerator
+    {
+        public Task<GeneratedRunbookAnswer> GenerateAsync(
+            RunbookAnswerPrompt prompt,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(new GeneratedRunbookAnswer(
+                RunbookAnswerStatus.Answered,
+                "Synthetic grounded answer.",
+                [prompt.Evidence[0].ChunkId]));
+        }
+    }
 
     private sealed class TemporaryDatabase : IAsyncDisposable
     {

@@ -1,5 +1,6 @@
 using DevOpsAI.Rag.Api;
 using DevOpsAI.Rag.Api.Endpoints;
+using DevOpsAI.Rag.Api.Observability;
 using DevOpsAI.Rag.Application.Chat;
 using DevOpsAI.Rag.Application.Configuration;
 using DevOpsAI.Rag.Application.Documents;
@@ -11,6 +12,7 @@ using Microsoft.Extensions.Options;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOpenApi();
+builder.Services.AddRagApiObservability();
 builder.Services.AddRagDocumentApi();
 builder.Services.AddRagChatApi();
 builder.Services.Configure<OllamaEmbeddingOptions>(
@@ -34,6 +36,7 @@ builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
 
 var app = builder.Build();
 
+app.UseMiddleware<RagRequestObservabilityMiddleware>();
 app.UseExceptionHandler();
 
 await app.Services.EnsureRagDatabaseCreatedAsync().ConfigureAwait(false);
