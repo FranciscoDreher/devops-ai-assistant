@@ -12,6 +12,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOpenApi();
 builder.Services.AddRagDocumentApi();
+builder.Services.AddRagChatApi();
 builder.Services.Configure<OllamaEmbeddingOptions>(
     builder.Configuration.GetSection(OllamaEmbeddingOptions.SectionName));
 builder.Services.Configure<OllamaChatOptions>(
@@ -28,7 +29,6 @@ builder.Services.Configure<RunbookChunkingOptions>(
 builder.Services.AddSingleton<RunbookDocumentValidator>();
 builder.Services.AddSingleton<RunbookDocumentChunker>();
 builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
-builder.Services.AddScoped<GenerateRunbookAnswer>();
 
 var app = builder.Build();
 
@@ -65,6 +65,7 @@ app.MapGet(
     });
 
 app.MapDocumentEndpoints();
+app.MapChatEndpoints();
 
 app.Run();
 
